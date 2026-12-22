@@ -1577,11 +1577,17 @@ function setupLobbyListener() {
 
         if (data.status === 'PLAYING' && currentView !== 'game-view') {
             initGameScreen(data);
+            if (typeof window.__edutoolsOnBingoState === 'function') {
+                window.__edutoolsOnBingoState('PLAYING');
+            }
         }
 
         if (data.status === 'WAITING' && currentView === 'lobby-view') {
             switchView('waiting-room-view');
             updateLobbyUI();
+            if (typeof window.__edutoolsOnBingoState === 'function') {
+                window.__edutoolsOnBingoState('WAITING');
+            }
         }
 
         updateProblemDisplay(data.currentProblem);
@@ -3251,3 +3257,138 @@ function hideGridTooltip() {
         }
     }, 200);
 }
+
+// --- EduTools Dual-Screen Sync Bridge (Regie <-> Beamer) ---
+(function initEduToolsBingoBridge() {
+    const role = new URLSearchParams(window.location.search).get('edutools');
+    if (role !== 'regie' && role !== 'beamer') return;
+    if (typeof BroadcastChannel === 'undefined') return;
+
+    const channel = new BroadcastChannel('edutools-numo-bingo');
+
+    function getJoinUrl(gid) {
+        if (!gid) return '';
+        const base = window.location.href.split('?')[0];
+        return `${base}?join=${gid}`;
+    }
+
+    if (role === 'regie') {
+        let lastSentKey = '';
+        function broadcastRegieState(force = false) {
+            const payload = {
+                type: 'STATE',
+                gameId: gameId || null,
+                view: currentView || 'lobby-view',
+                joinUrl: getJoinUrl(gameId),
+            };
+            const key = `${payload.gameId}|${payload.view}`;
+            if (!force && key === lastSentKey) return;
+            lastSentKey = key;
+            try {
+                channel.postMessage(payload);
+            } catch { /* ignore */ }
+            try {
+                window.parent.postMessage({
+                    type: 'EDUTOOLS_EXTERNAL_STATE',
+                    appId: 'bingo',
+                    ...payload,
+                }, '*');
+            } catch { /* ignore */ }
+        }
+
+        channel.addEventListener('message', (e) => {
+            if (e.data && e.data.type === 'REQUEST_STATE') {
+                broadcastRegieState(true);
+            }
+        });
+
+        const origSwitchView = switchView;
+        switchView = function (viewId) {
+            origSwitchView(viewId);
+            broadcastRegieState(true);
+        };
+
+        window.setInterval(() => broadcastRegieState(false), 800);
+    }
+
+    if (role === 'beamer') {
+        document.body.classList.add('edutools-beamer-mode');
+        const style = document.createElement('style');
+        style.textContent = `
+            .edutools-beamer-mode #numo-back-link,
+            .edutools-beamer-mode #btn-leave-lobby,
+            .edutools-beamer-mode #btn-start-game,
+            .edutools-beamer-mode #btn-show-player-codes,
+            .edutools-beamer-mode #btn-close-qr-large,
+            .edutools-beamer-mode #btn-draw-next,
+            .edutools-beamer-mode #btn-host-end-game,
+            .edutools-beamer-mode #btn-trigger-install,
+            .edutools-beamer-mode .btn-kick-player {
+                display: none !important;
+            }
+            .edutools-beamer-mode #lobby-qr-modal.active {
+                background: rgba(9, 13, 26, 0.96) !important;
+            }
+        `;
+        document.head.appendChild(style);
+
+        let subscribedBingoId = null;
+
+        function setBeamerQrVisible(visible) {
+            if (visible) showModal('lobby-qr-modal');
+            else hideModal('lobby-qr-modal');
+        }
+
+        window.__edutoolsOnBingoState = (status) => {
+            setBeamerQrVisible(status === 'WAITING');
+        };
+
+        function applyBeamerState(msg) {
+            if (!msg || msg.type !== 'STATE') return;
+            if (!msg.gameId || msg.view === 'lobby-view') {
+                setBeamerQrVisible(false);
+                if (subscribedBingoId) {
+                    try { database.ref('games/' + subscribedBingoId).off(); } catch { /* ignore */ }
+                    subscribedBingoId = null;
+                }
+                gameId = null;
+                isHost = false;
+                if (currentView !== 'lobby-view') {
+                    switchView('lobby-view');
+                }
+                return;
+            }
+
+            const changed = subscribedBingoId !== msg.gameId;
+            if (changed && subscribedBingoId) {
+                try { database.ref('games/' + subscribedBingoId).off(); } catch { /* ignore */ }
+            }
+
+            gameId = msg.gameId;
+            // Host-Darstellung (zeigt aktuelle Rechenaufgabe groß) — Buttons sind per CSS ausgeblendet
+            isHost = true;
+
+            if (changed) {
+                subscribedBingoId = msg.gameId;
+                setupLobbyListener();
+            }
+
+            if (msg.view === 'waiting-room-view') {
+                switchView('waiting-room-view');
+                updateLobbyUI();
+                setBeamerQrVisible(true);
+            } else if (msg.view === 'game-view') {
+                setBeamerQrVisible(false);
+            }
+        }
+
+        channel.addEventListener('message', (e) => applyBeamerState(e.data));
+
+        const askState = () => {
+            try { channel.postMessage({ type: 'REQUEST_STATE' }); } catch { /* ignore */ }
+        };
+        askState();
+        window.setTimeout(askState, 400);
+        window.setTimeout(askState, 1200);
+    }
+})();
