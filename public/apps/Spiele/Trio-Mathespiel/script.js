@@ -3926,9 +3926,9 @@ function checkAutoCleanup() {
             } catch { /* ignore */ }
             try {
                 window.parent.postMessage({
+                    ...payload,
                     type: 'EDUTOOLS_EXTERNAL_STATE',
                     appId: 'trio',
-                    ...payload,
                 }, '*');
             } catch { /* ignore */ }
         }
@@ -4023,6 +4023,11 @@ function checkAutoCleanup() {
         }
 
         channel.addEventListener('message', (e) => applyBeamerState(e.data));
+        window.addEventListener('message', (e) => {
+            if (e.data && e.data.type === 'STATE') {
+                applyBeamerState(e.data);
+            }
+        });
 
         const askState = () => {
             try { channel.postMessage({ type: 'REQUEST_STATE' }); } catch { /* ignore */ }

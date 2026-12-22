@@ -3289,9 +3289,9 @@ function hideGridTooltip() {
             } catch { /* ignore */ }
             try {
                 window.parent.postMessage({
+                    ...payload,
                     type: 'EDUTOOLS_EXTERNAL_STATE',
                     appId: 'bingo',
-                    ...payload,
                 }, '*');
             } catch { /* ignore */ }
         }
@@ -3314,6 +3314,13 @@ function hideGridTooltip() {
             answersOnBeamer = Boolean(visible);
             try {
                 channel.postMessage({ type: 'BEAMER_ANSWERS', visible: answersOnBeamer });
+            } catch { /* ignore */ }
+            try {
+                window.parent.postMessage({
+                    type: 'EDUTOOLS_EXTERNAL_ACTION',
+                    appId: 'bingo',
+                    action: { type: 'BEAMER_ANSWERS', visible: answersOnBeamer },
+                }, '*');
             } catch { /* ignore */ }
             const btn = document.getElementById('btn-edutools-beamer-answers');
             if (btn) {
@@ -3444,8 +3451,7 @@ function hideGridTooltip() {
             }
         }
 
-        channel.addEventListener('message', (e) => {
-            const msg = e.data;
+        function handleIncomingBeamerMsg(msg) {
             if (!msg) return;
             if (msg.type === 'BEAMER_ANSWERS') {
                 if (msg.visible) {
@@ -3457,8 +3463,13 @@ function hideGridTooltip() {
                 }
                 return;
             }
-            applyBeamerState(msg);
-        });
+            if (msg.type === 'STATE') {
+                applyBeamerState(msg);
+            }
+        }
+
+        channel.addEventListener('message', (e) => handleIncomingBeamerMsg(e.data));
+        window.addEventListener('message', (e) => handleIncomingBeamerMsg(e.data));
 
         const askState = () => {
             try { channel.postMessage({ type: 'REQUEST_STATE' }); } catch { /* ignore */ }
