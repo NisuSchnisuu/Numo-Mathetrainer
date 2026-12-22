@@ -3308,6 +3308,53 @@ function hideGridTooltip() {
             broadcastRegieState(true);
         };
 
+        // Beamer-Anzeige-Toggle im „Lösungen“-Modal (nur in Regie sichtbar, Beamer schwärzt ungezogene)
+        let answersOnBeamer = false;
+        function setAnswersOnBeamer(visible) {
+            answersOnBeamer = Boolean(visible);
+            try {
+                channel.postMessage({ type: 'BEAMER_ANSWERS', visible: answersOnBeamer });
+            } catch { /* ignore */ }
+            const btn = document.getElementById('btn-edutools-beamer-answers');
+            if (btn) {
+                btn.textContent = answersOnBeamer
+                    ? 'Am Beamer sichtbar · Ausblenden'
+                    : 'Für Klasse am Beamer anzeigen (ungezogene geschwärzt)';
+                btn.style.background = answersOnBeamer ? '#0d9488' : '#1e293b';
+                btn.style.borderColor = answersOnBeamer ? '#2dd4bf' : 'rgba(148,163,184,0.35)';
+                btn.style.color = '#f8fafc';
+            }
+        }
+
+        function ensureBeamerAnswersButton() {
+            const modal = document.getElementById('all-answers-modal');
+            const grid = document.getElementById('all-answers-grid');
+            if (!modal || !grid || document.getElementById('btn-edutools-beamer-answers')) return;
+            const btn = document.createElement('button');
+            btn.id = 'btn-edutools-beamer-answers';
+            btn.type = 'button';
+            btn.style.cssText =
+                'margin: 0 auto 12px auto; padding: 8px 14px; border-radius: 10px; border: 1px solid rgba(148,163,184,0.35); background: #1e293b; color: #f8fafc; font-weight: 700; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;';
+            btn.textContent = 'Für Klasse am Beamer anzeigen (ungezogene geschwärzt)';
+            btn.addEventListener('click', () => setAnswersOnBeamer(!answersOnBeamer));
+            grid.parentNode.insertBefore(btn, grid);
+
+            const closeBtn = document.getElementById('btn-close-all-answers');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', () => {
+                    if (answersOnBeamer) setAnswersOnBeamer(false);
+                });
+            }
+        }
+
+        const origShowAllAnswers = window.showAllAnswersModal;
+        if (typeof origShowAllAnswers === 'function') {
+            window.showAllAnswersModal = function () {
+                origShowAllAnswers();
+                ensureBeamerAnswersButton();
+            };
+        }
+
         window.setInterval(() => broadcastRegieState(false), 800);
     }
 
@@ -3319,6 +3366,9 @@ function hideGridTooltip() {
             .edutools-beamer-mode #btn-leave-lobby,
             .edutools-beamer-mode #btn-start-game,
             .edutools-beamer-mode #btn-show-player-codes,
+            .edutools-beamer-mode #btn-show-player-codes-ingame,
+            .edutools-beamer-mode #btn-show-all-answers,
+            .edutools-beamer-mode #btn-close-all-answers,
             .edutools-beamer-mode #btn-close-qr-large,
             .edutools-beamer-mode #btn-draw-next,
             .edutools-beamer-mode #btn-host-end-game,
@@ -3328,6 +3378,17 @@ function hideGridTooltip() {
             }
             .edutools-beamer-mode #lobby-qr-modal.active {
                 background: rgba(9, 13, 26, 0.96) !important;
+            }
+            .edutools-beamer-mode #all-answers-grid .answer-cell:not(.drawn) {
+                background: #020617 !important;
+                border-color: rgba(148, 163, 184, 0.22) !important;
+                color: transparent !important;
+                text-shadow: none !important;
+                user-select: none !important;
+                pointer-events: none !important;
+            }
+            .edutools-beamer-mode #all-answers-grid .answer-cell:not(.drawn) * {
+                visibility: hidden !important;
             }
         `;
         document.head.appendChild(style);
@@ -3383,7 +3444,21 @@ function hideGridTooltip() {
             }
         }
 
-        channel.addEventListener('message', (e) => applyBeamerState(e.data));
+        channel.addEventListener('message', (e) => {
+            const msg = e.data;
+            if (!msg) return;
+            if (msg.type === 'BEAMER_ANSWERS') {
+                if (msg.visible) {
+                    if (typeof window.showAllAnswersModal === 'function') {
+                        window.showAllAnswersModal();
+                    }
+                } else {
+                    hideModal('all-answers-modal');
+                }
+                return;
+            }
+            applyBeamerState(msg);
+        });
 
         const askState = () => {
             try { channel.postMessage({ type: 'REQUEST_STATE' }); } catch { /* ignore */ }
