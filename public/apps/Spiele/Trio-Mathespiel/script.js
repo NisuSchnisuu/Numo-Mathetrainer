@@ -3972,10 +3972,12 @@ function checkAutoCleanup() {
         `;
         document.head.appendChild(style);
 
+        const noAutoQr = new URLSearchParams(window.location.search).get('noAutoQr') === '1';
+
         function setBeamerQrVisible(visible) {
             const qrModal = document.getElementById('lobby-qr-modal');
             if (!qrModal) return;
-            if (visible) qrModal.classList.add('active');
+            if (visible && !noAutoQr) qrModal.classList.add('active');
             else qrModal.classList.remove('active');
         }
 

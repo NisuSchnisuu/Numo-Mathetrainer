@@ -3332,10 +3332,11 @@ function hideGridTooltip() {
         `;
         document.head.appendChild(style);
 
+        const noAutoQr = new URLSearchParams(window.location.search).get('noAutoQr') === '1';
         let subscribedBingoId = null;
 
         function setBeamerQrVisible(visible) {
-            if (visible) showModal('lobby-qr-modal');
+            if (visible && !noAutoQr) showModal('lobby-qr-modal');
             else hideModal('lobby-qr-modal');
         }
 
