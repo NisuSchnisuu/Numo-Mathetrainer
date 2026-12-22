@@ -3302,9 +3302,56 @@ function hideGridTooltip() {
             }
         });
 
+        // App-interner QR-Button (#btn-show-qr-large) steuert direkt den Lobby-QR am Beamer (ohne die Regie zu verdecken)
+        let beamerLobbyQrVisible = true;
+        function syncBeamerQrButtonUi() {
+            const btn = document.getElementById('btn-show-qr-large');
+            if (!btn) return;
+            btn.title = beamerLobbyQrVisible
+                ? 'Lobby-QR am Beamer aktiv – klicken zum Ausblenden'
+                : 'Lobby-QR am Beamer anzeigen';
+            btn.style.background = beamerLobbyQrVisible ? 'rgba(16, 185, 129, 0.25)' : '';
+            btn.style.borderColor = beamerLobbyQrVisible ? '#34d399' : '';
+            btn.style.color = beamerLobbyQrVisible ? '#6ee7b7' : '';
+        }
+        function setBeamerLobbyQr(visible) {
+            beamerLobbyQrVisible = Boolean(visible);
+            syncBeamerQrButtonUi();
+            const action = { type: 'BEAMER_LOBBY_QR', visible: beamerLobbyQrVisible };
+            try { channel.postMessage(action); } catch { /* ignore */ }
+            try {
+                window.parent.postMessage({
+                    type: 'EDUTOOLS_EXTERNAL_ACTION',
+                    appId: 'bingo',
+                    action,
+                }, '*');
+            } catch { /* ignore */ }
+        }
+        const bindQrBtn = () => {
+            const btn = document.getElementById('btn-show-qr-large');
+            if (!btn || btn.dataset.edutoolsBound === '1') return;
+            btn.dataset.edutoolsBound = '1';
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                setBeamerLobbyQr(!beamerLobbyQrVisible);
+            }, true);
+            syncBeamerQrButtonUi();
+        };
+        bindQrBtn();
+        window.addEventListener('DOMContentLoaded', bindQrBtn);
+
         const origSwitchView = switchView;
         switchView = function (viewId) {
             origSwitchView(viewId);
+            if (viewId === 'waiting-room-view') {
+                beamerLobbyQrVisible = true;
+                bindQrBtn();
+                syncBeamerQrButtonUi();
+            } else if (viewId === 'game-view') {
+                beamerLobbyQrVisible = false;
+                syncBeamerQrButtonUi();
+            }
             broadcastRegieState(true);
         };
 
@@ -3375,6 +3422,7 @@ function hideGridTooltip() {
             .edutools-beamer-mode #btn-show-player-codes,
             .edutools-beamer-mode #btn-show-player-codes-ingame,
             .edutools-beamer-mode #btn-show-all-answers,
+            .edutools-beamer-mode #btn-show-qr-large,
             .edutools-beamer-mode #btn-close-all-answers,
             .edutools-beamer-mode #btn-close-qr-large,
             .edutools-beamer-mode #btn-draw-next,
@@ -3385,6 +3433,10 @@ function hideGridTooltip() {
             }
             .edutools-beamer-mode #lobby-qr-modal.active {
                 background: rgba(9, 13, 26, 0.96) !important;
+            }
+            .edutools-beamer-mode #lobby-qr-large-container img {
+                width: min(58vh, 58vw, 520px) !important;
+                height: auto !important;
             }
             .edutools-beamer-mode #all-answers-grid .answer-cell:not(.drawn) {
                 background: #020617 !important;
@@ -3453,6 +3505,10 @@ function hideGridTooltip() {
 
         function handleIncomingBeamerMsg(msg) {
             if (!msg) return;
+            if (msg.type === 'BEAMER_LOBBY_QR') {
+                setBeamerQrVisible(Boolean(msg.visible));
+                return;
+            }
             if (msg.type === 'BEAMER_ANSWERS') {
                 if (msg.visible) {
                     if (typeof window.showAllAnswersModal === 'function') {

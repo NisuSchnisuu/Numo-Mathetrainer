@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bingo-v5';
+const CACHE_NAME = 'bingo-v6';
 const ASSETS = [
     './',
     './index.html',
